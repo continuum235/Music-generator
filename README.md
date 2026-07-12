@@ -89,7 +89,3 @@ musicforge/
 ├── frontend/            # React + Vite frontend
 └── generated/           # Output WAV files
 ```
-
-## License
-
-MIT
