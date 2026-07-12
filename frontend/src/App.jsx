@@ -93,7 +93,7 @@ export default function App() {
   return (
     <div className="app">
       <div className="header">
-        <h1>MusicGPT</h1>
+        <h1>MusicForge</h1>
         <p>Generate music from text prompts using Meta's MusicGen</p>
       </div>
 

@@ -6,13 +6,13 @@ load_dotenv()
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "MusicGPT"
+    APP_NAME: str = "MusicForge"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
     HOST: str = "0.0.0.0"
     PORT: int = 8000
 
-    MODEL_CACHE_DIR: str = os.path.expanduser("~/.cache/musicgpt")
+    MODEL_CACHE_DIR: str = os.path.expanduser("~/.cache/musicforge")
     DEFAULT_MODEL: str = "facebook/musicgen-small"
     MAX_DURATION_SECONDS: int = 30
     SAMPLE_RATE: int = 32000

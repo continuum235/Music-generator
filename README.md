@@ -1,6 +1,6 @@
-# MusicGPT
+# MusicForge
 
-An open-source Python clone of MusicGPT that generates music from text prompts using Meta's MusicGen model.
+Generate music from text prompts using Meta's MusicGen model.
 
 ## Architecture
 
@@ -28,14 +28,10 @@ WAV File → Audio Player
 - Seed support for reproducible results
 - Real-time progress via WebSockets
 - Generation history with audio playback
-- Docker support with optional CUDA
 
 ## Quick Start
 
-### Local Development
-
 ```bash
-# Install Python dependencies
 pip install -r requirements.txt
 
 # Start the backend
@@ -47,13 +43,7 @@ npm install
 npm run dev
 ```
 
-### Docker
-
-```bash
-docker-compose up --build
-```
-
-Access the app at http://localhost:8000 (Docker) or http://localhost:5173 (dev mode).
+Access the app at http://localhost:5173
 
 ## API Endpoints
 
@@ -79,7 +69,7 @@ Access the app at http://localhost:8000 (Docker) or http://localhost:5173 (dev m
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MODEL_CACHE_DIR` | `~/.cache/musicgpt` | Where to cache model weights |
+| `MODEL_CACHE_DIR` | `~/.cache/musicforge` | Where to cache model weights |
 | `DEFAULT_MODEL` | `facebook/musicgen-small` | Default model |
 | `MAX_DURATION_SECONDS` | `30` | Maximum generation length |
 | `LOG_LEVEL` | `INFO` | Logging level |
@@ -87,7 +77,7 @@ Access the app at http://localhost:8000 (Docker) or http://localhost:5173 (dev m
 ## Project Structure
 
 ```
-musicgpt-python/
+musicforge/
 ├── main.py              # FastAPI application entry
 ├── config.py            # Settings and environment
 ├── api/
@@ -97,15 +87,8 @@ musicgpt-python/
 ├── models/
 │   └── schemas.py       # Pydantic models
 ├── frontend/            # React + Vite frontend
-├── generated/           # Output WAV files
-├── Dockerfile           # CPU Docker build
-├── Dockerfile.cuda      # GPU Docker build
-└── docker-compose.yml   # Docker orchestration
+└── generated/           # Output WAV files
 ```
-
-## GPU Acceleration
-
-For CUDA support, uncomment the `backend-gpu` service in `docker-compose.yml` and use the CUDA Dockerfile. Requires NVIDIA Container Toolkit.
 
 ## License
 
