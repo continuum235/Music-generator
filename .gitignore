@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+generated/
+logs/
+node_modules/
+frontend/dist/
+.venv/
+*.egg-info/
+dist/
+build/
+~/.cache/
+*.lock
+generated/
+logs/
