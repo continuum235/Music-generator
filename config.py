@@ -7,7 +7,7 @@ load_dotenv()
 
 class Settings(BaseSettings):
     APP_NAME: str = "MusicForge"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "2.0.0"
     DEBUG: bool = False
     HOST: str = "0.0.0.0"
     PORT: int = 8000
@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
+
+    DEFAULT_QUANTIZATION: str = "none"
+    MAX_BATCH_SIZE: int = 16
 
     class Config:
         env_file = ".env"

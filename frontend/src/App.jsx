@@ -1,4 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
+import PromptComposer from './components/PromptComposer'
+import GenerationQueue from './components/GenerationQueue'
+import AudioWorkspace from './components/AudioWorkspace'
+import GenerationCard from './components/GenerationCard'
+import ABComparison from './components/ABComparison'
+import SettingsPanel from './components/SettingsPanel'
 
 const API_BASE = '/api'
 const WS_BASE = `ws://${window.location.host}/api/ws`
@@ -8,9 +14,16 @@ export default function App() {
   const [duration, setDuration] = useState(10)
   const [modelSize, setModelSize] = useState('small')
   const [seed, setSeed] = useState('')
+  const [batchCount, setBatchCount] = useState(4)
+  const [quantization, setQuantization] = useState('none')
   const [generating, setGenerating] = useState(false)
-  const [currentJob, setCurrentJob] = useState(null)
+  const [activeJobs, setActiveJobs] = useState([])
   const [generations, setGenerations] = useState([])
+  const [workspace, setWorkspace] = useState(null)
+  const [showComparison, setShowComparison] = useState(false)
+  const [compareSelections, setCompareSelections] = useState([])
+  const [showSettings, setShowSettings] = useState(false)
+  const [activeBatchCount, setActiveBatchCount] = useState(0)
 
   const fetchGenerations = useCallback(async () => {
     try {
@@ -31,22 +44,26 @@ export default function App() {
 
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data)
-      setCurrentJob(data)
+
+      setActiveJobs((prev) => {
+        const exists = prev.find((j) => j.job_id === data.job_id)
+        if (exists) {
+          return prev.map((j) => (j.job_id === data.job_id ? { ...j, ...data } : j))
+        }
+        return [...prev, data]
+      })
 
       if (data.status === 'completed' || data.status === 'failed') {
-        ws.close()
-        setGenerating(false)
+        setTimeout(() => {
+          setActiveJobs((prev) => prev.filter((j) => j.job_id !== data.job_id))
+        }, 2000)
         fetchGenerations()
+        setGenerating(false)
       }
     }
 
-    ws.onerror = () => {
-      setGenerating(false)
-    }
-
-    ws.onclose = () => {
-      setGenerating(false)
-    }
+    ws.onerror = () => setGenerating(false)
+    ws.onclose = () => {}
 
     return ws
   }, [fetchGenerations])
@@ -55,7 +72,6 @@ export default function App() {
     if (!prompt.trim() || generating) return
 
     setGenerating(true)
-    setCurrentJob(null)
 
     try {
       const res = await fetch(`${API_BASE}/generate`, {
@@ -66,6 +82,7 @@ export default function App() {
           duration,
           model_size: modelSize,
           seed: seed ? parseInt(seed) : null,
+          quantization,
         }),
       })
 
@@ -83,11 +100,86 @@ export default function App() {
     }
   }
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      handleGenerate()
+  const handleBatchGenerate = async () => {
+    if (!prompt.trim() || generating) return
+
+    setGenerating(true)
+
+    try {
+      const res = await fetch(`${API_BASE}/generate-batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          duration,
+          model_size: modelSize,
+          count: batchCount,
+          base_seed: seed ? parseInt(seed) : null,
+          quantization,
+        }),
+      })
+
+      const data = await res.json()
+
+      if (res.ok) {
+        setActiveBatchCount(data.job_ids.length)
+        data.job_ids.forEach((jobId) => connectWebSocket(jobId))
+      } else {
+        setGenerating(false)
+        alert(data.detail || 'Failed to submit batch')
+      }
+    } catch (err) {
+      setGenerating(false)
+      console.error('Batch generate error:', err)
     }
+  }
+
+  const handleRemix = (generation, type) => {
+    if (type === 'prompt') {
+      setPrompt(generation.prompt + ' (remix)')
+    } else {
+      setSeed(String(Math.floor(Math.random() * 999999)))
+    }
+    setDuration(generation.duration)
+    setModelSize(generation.model_size)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleRemixSubmit = async (generation, newSeed) => {
+    setGenerating(true)
+    try {
+      const res = await fetch(`${API_BASE}/remix`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source_generation_id: generation.id,
+          seed: newSeed,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        connectWebSocket(data.job_id)
+      } else {
+        setGenerating(false)
+        alert(data.detail || 'Remix failed')
+      }
+    } catch (err) {
+      setGenerating(false)
+      console.error('Remix error:', err)
+    }
+  }
+
+  const handleCompare = (generation) => {
+    setCompareSelections((prev) => {
+      const exists = prev.find((g) => g.id === generation.id)
+      if (exists) return prev.filter((g) => g.id !== generation.id)
+      if (prev.length >= 2) return [prev[1], generation]
+      return [...prev, generation]
+    })
+  }
+
+  const handleOpenWorkspace = (generation) => {
+    setWorkspace(generation)
   }
 
   return (
@@ -95,99 +187,96 @@ export default function App() {
       <div className="header">
         <h1>MusicForge</h1>
         <p>Generate music from text prompts using Meta's MusicGen</p>
-      </div>
-
-      <div className="chat">
-        <div className="input-area">
-          <input
-            type="text"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Describe the music you want to generate..."
-            disabled={generating}
-          />
+        <div className="header-actions">
           <button
-            className="generate-btn"
-            onClick={handleGenerate}
-            disabled={generating || !prompt.trim()}
+            className={`header-btn ${showSettings ? 'active' : ''}`}
+            onClick={() => setShowSettings(!showSettings)}
           >
-            {generating ? 'Generating...' : 'Generate'}
+            Settings
+          </button>
+          <button
+            className={`header-btn ${showComparison ? 'active' : ''}`}
+            onClick={() => setShowComparison(!showComparison)}
+            disabled={compareSelections.length < 2}
+          >
+            A/B Compare {compareSelections.length > 0 && `(${compareSelections.length})`}
           </button>
         </div>
-
-        <div className="controls">
-          <div className="control-group">
-            <label>Duration</label>
-            <select
-              value={duration}
-              onChange={(e) => setDuration(parseInt(e.target.value))}
-              disabled={generating}
-            >
-              {[5, 10, 15, 20, 25, 30].map((s) => (
-                <option key={s} value={s}>{s}s</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="control-group">
-            <label>Model</label>
-            <select
-              value={modelSize}
-              onChange={(e) => setModelSize(e.target.value)}
-              disabled={generating}
-            >
-              <option value="small">Small (Fast)</option>
-              <option value="medium">Medium</option>
-              <option value="large">Large (Best)</option>
-            </select>
-          </div>
-
-          <div className="control-group">
-            <label>Seed (optional)</label>
-            <input
-              type="number"
-              value={seed}
-              onChange={(e) => setSeed(e.target.value)}
-              placeholder="Random"
-              disabled={generating}
-            />
-          </div>
-        </div>
-
-        {currentJob && (
-          <div className="generation-card">
-            <div className="progress-bar">
-              <div
-                className="fill"
-                style={{ width: `${currentJob.progress}%` }}
-              />
-            </div>
-            <div className={`status-text ${currentJob.status === 'failed' ? 'error-text' : ''}`}>
-              {currentJob.message}
-              {currentJob.error && `: ${currentJob.error}`}
-            </div>
-          </div>
-        )}
       </div>
 
-      <div className="generations">
-        {generations.length === 0 ? (
-          <div className="empty-state">
-            No generations yet. Enter a prompt above to create music.
-          </div>
-        ) : (
-          generations.map((gen) => (
-            <div key={gen.id} className="generation-card">
-              <div className="prompt">{gen.prompt}</div>
-              <div className="meta">
-                {gen.duration}s • {gen.model_size}
-                {gen.seed !== null && ` • seed: ${gen.seed}`}
-              </div>
-              <audio controls src={gen.audio_url} />
+      {showSettings && (
+        <SettingsPanel quantization={quantization} setQuantization={setQuantization} />
+      )}
+
+      {showComparison && (
+        <ABComparison
+          generations={generations}
+          onClose={() => setShowComparison(false)}
+        />
+      )}
+
+      <div className="main-content">
+        <div className="composer-section">
+          <PromptComposer
+            prompt={prompt}
+            setPrompt={setPrompt}
+            duration={duration}
+            setDuration={setDuration}
+            modelSize={modelSize}
+            setModelSize={setModelSize}
+            seed={seed}
+            setSeed={setSeed}
+            batchCount={batchCount}
+            setBatchCount={setBatchCount}
+            quantization={quantization}
+            setQuantization={setQuantization}
+            generating={generating}
+            onGenerate={handleGenerate}
+            onBatchGenerate={handleBatchGenerate}
+          />
+        </div>
+
+        <GenerationQueue jobs={activeJobs} />
+
+        {workspace && (
+          <div className="workspace-section">
+            <div className="section-header">
+              <h3 className="section-title">Workspace</h3>
+              <button className="close-btn" onClick={() => setWorkspace(null)}>✕</button>
             </div>
-          ))
+            <AudioWorkspace generation={workspace} onRemix={handleRemix} />
+          </div>
         )}
+
+        <div className="generations">
+          <div className="section-header">
+            <h3 className="section-title">Generations ({generations.length})</h3>
+            {compareSelections.length === 2 && (
+              <button
+                className="action-btn"
+                onClick={() => setShowComparison(true)}
+              >
+                Open A/B Comparison
+              </button>
+            )}
+          </div>
+
+          {generations.length === 0 ? (
+            <div className="empty-state">
+              No generations yet. Enter a prompt above to create music.
+            </div>
+          ) : (
+            generations.map((gen) => (
+              <GenerationCard
+                key={gen.id}
+                generation={gen}
+                onRemix={handleRemix}
+                onCompare={handleCompare}
+                isSelected={compareSelections.some((g) => g.id === gen.id)}
+              />
+            ))
+          )}
+        </div>
       </div>
     </div>
   )
