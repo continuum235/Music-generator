@@ -48,8 +48,6 @@ npm install
 npm run dev
 ```
 
-Access the app at http://localhost:5173
-
 ## API Endpoints
 
 | Method | Endpoint | Description |
